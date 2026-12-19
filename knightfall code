@@ -1,0 +1,1605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#050814">
+<title>Knightfall · Cosmic Chess Studio</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#050814;
+  --panel:rgba(13,19,38,0.72);
+  --panel-border:rgba(148,163,184,0.18);
+  --text:#f1f5f9;
+  --muted:#94a3b8;
+  --accent:#22d3ee;
+  --accent-2:#a855f7;
+  --light:#ebecd0;
+  --dark:#5d84b1;
+  --sel:rgba(250,204,21,0.78);
+  --last:rgba(34,211,238,0.28);
+  --sq-border:transparent;
+}
+*{box-sizing:border-box}
+html,body{
+  margin:0;
+  min-height:100%;
+  background:radial-gradient(ellipse at 18% 12%, rgba(56,189,248,0.16), transparent 42%),
+             radial-gradient(ellipse at 85% 22%, rgba(168,85,247,0.18), transparent 45%),
+             radial-gradient(ellipse at 50% 90%, rgba(16,185,129,0.10), transparent 48%),
+             linear-gradient(180deg, #040712 0%, #070b1a 55%, #050814 100%);
+  color:var(--text);
+  font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  overflow-x:hidden;
+}
+
+/* Deep-space animated starfield canvas */
+#starfield{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:0;
+  pointer-events:none;
+}
+
+.app-shell{
+  position:relative;
+  z-index:1;
+  max-width:1200px;
+  margin:0 auto;
+  padding:16px;
+}
+
+.brand-title{
+  font-family:'Orbitron','Inter',sans-serif;
+  letter-spacing:0.06em;
+  background:linear-gradient(90deg,#f8fafc 0%,#67e8f9 50%,#c084fc 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  text-shadow:0 0 28px rgba(34,211,238,0.22);
+}
+
+.glass-panel{
+  background:var(--panel);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--panel-border);
+  box-shadow:0 12px 32px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.06);
+  border-radius:16px;
+}
+
+/* Board */
+.boardwrap{
+  position:relative;
+  width:100%;
+  max-width:600px;
+  aspect-ratio:1/1;
+  border-radius:14px;
+  overflow:hidden;
+  background:#090e1f;
+  border:2px solid rgba(103,232,249,0.25);
+  box-shadow:0 20px 55px rgba(0,0,0,0.65), 0 0 36px rgba(34,211,238,0.14);
+}
+#board{
+  display:grid;
+  grid-template-columns:repeat(8,1fr);
+  grid-template-rows:repeat(8,1fr);
+  width:100%;
+  height:100%;
+}
+.square{
+  position:relative;
+  border:1px solid var(--sq-border);
+  padding:0;
+  display:grid;
+  place-items:center;
+  cursor:pointer;
+  user-select:none;
+  transition:filter .12s ease, background-color .22s ease;
+  touch-action:manipulation;
+}
+.square:hover{filter:brightness(1.08)}
+.square.light{background:var(--light)}
+.square.dark{background:var(--dark)}
+.square.last-move::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:var(--last);
+  pointer-events:none;
+  z-index:0;
+}
+.square.selected{
+  background:var(--sel)!important;
+  box-shadow:inset 0 0 0 3px rgba(255,255,255,0.65);
+}
+.square.in-check::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:radial-gradient(circle, rgba(239,68,68,0.75) 0%, rgba(239,68,68,0.2) 68%, transparent 100%);
+  pointer-events:none;
+  z-index:0;
+}
+.square.target::after{
+  content:"";
+  position:absolute;
+  width:24%;
+  aspect-ratio:1/1;
+  border-radius:50%;
+  background:rgba(15,23,42,0.45);
+  box-shadow:0 0 0 2px rgba(255,255,255,0.22);
+  z-index:3;
+  pointer-events:none;
+}
+.square.capture::after{
+  content:"";
+  position:absolute;
+  inset:6%;
+  border:5px solid rgba(239,68,68,0.7);
+  border-radius:50%;
+  z-index:3;
+  pointer-events:none;
+}
+.coord{
+  position:absolute;
+  font-size:10px;
+  font-weight:700;
+  line-height:1;
+  pointer-events:none;
+  z-index:1;
+  opacity:.85;
+}
+.coord.rank{top:3px;left:4px}
+.coord.file{bottom:3px;right:4px}
+.square.light .coord{color:var(--dark)}
+.square.dark .coord{color:var(--light)}
+
+/* Pieces */
+.piece{
+  position:relative;
+  z-index:2;
+  width:84%;
+  height:84%;
+  display:grid;
+  place-items:center;
+  transition:transform .13s cubic-bezier(.2,.9,.3,1.2);
+  pointer-events:none;
+}
+.square:hover .piece{transform:scale(1.07)}
+.piece svg{width:100%;height:100%;display:block}
+.piece.svg-classic svg{filter:drop-shadow(0 2px 2px rgba(0,0,0,0.34))}
+.piece.svg-neon.white svg{filter:drop-shadow(0 0 6px rgba(34,211,238,0.95)) drop-shadow(0 0 12px rgba(34,211,238,0.55))}
+.piece.svg-neon.black svg{filter:drop-shadow(0 0 6px rgba(232,121,249,0.95)) drop-shadow(0 0 12px rgba(168,85,247,0.6))}
+.piece.svg-gold svg{filter:drop-shadow(0 2px 4px rgba(0,0,0,0.55))}
+
+.piece.glyph{
+  font-family:"DejaVu Sans","Segoe UI Symbol","Apple Symbols",Georgia,serif;
+  font-size:clamp(26px,6.4vw,60px);
+  line-height:1;
+}
+.piece.glyph.white{color:#fffdf6;text-shadow:0 1px 2px #0f172a,0 0 3px #0f172a}
+.piece.glyph.black{color:#0f172a;text-shadow:0 1px 0 rgba(255,255,255,0.35)}
+
+.piece.token{
+  width:72%;
+  height:72%;
+  border-radius:14px;
+  font-family:'Orbitron','Inter',sans-serif;
+  font-weight:800;
+  font-size:clamp(16px,3.2vw,28px);
+  letter-spacing:0.03em;
+  display:grid;
+  place-items:center;
+  box-shadow:0 4px 10px rgba(0,0,0,0.4);
+}
+.piece.token.white{
+  background:linear-gradient(145deg,#ffffff,#cbd5e1);
+  color:#0f172a;
+  border:2px solid #0f172a;
+}
+.piece.token.black{
+  background:linear-gradient(145deg,#1e293b,#090d16);
+  color:#67e8f9;
+  border:2px solid #38bdf8;
+}
+
+#arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+
+/* Player Bars */
+.player-bar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  background:var(--panel);
+  backdrop-filter:blur(12px);
+  border:1px solid var(--panel-border);
+  border-radius:12px;
+  padding:9px 13px;
+  transition:border-color .2s, box-shadow .2s;
+}
+.player-bar.active-turn{
+  border-color:var(--accent);
+  box-shadow:0 0 0 1px rgba(34,211,238,0.4), 0 0 18px rgba(34,211,238,0.18);
+}
+
+/* Title Badges */
+.badge{
+  font-size:10px;
+  font-weight:800;
+  padding:2px 7px;
+  border-radius:6px;
+  text-transform:uppercase;
+  letter-spacing:.05em;
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  white-space:nowrap;
+}
+.badge-gm{background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;box-shadow:0 0 12px rgba(239,68,68,0.5)}
+.badge-master{background:linear-gradient(135deg,#2563eb,#d97706);color:#fff;box-shadow:0 0 12px rgba(37,99,235,0.45)}
+.badge-mm{background:linear-gradient(135deg,#f59e0b,#b45309);color:#fffbeb;box-shadow:0 0 12px rgba(245,158,11,0.45)}
+.badge-grinch{background:linear-gradient(135deg,#22c55e,#15803d);color:#ecfdf5;box-shadow:0 0 12px rgba(34,197,94,0.4)}
+.badge-player{background:#334155;color:#e2e8f0}
+.badge-bot{background:linear-gradient(135deg,#0284c7,#6366f1);color:#e0f2fe}
+
+/* Move Classification Badges */
+.c-brill{background:#0d9488;color:#fff}
+.c-best{background:#16a34a;color:#fff}
+.c-excl{background:#22c55e;color:#052e16}
+.c-miss{background:#ea580c;color:#fff}
+.c-inacc{background:#ca8a04;color:#fff}
+.c-mistake{background:#d97706;color:#fff}
+.c-blund{background:#dc2626;color:#fff}
+
+.qtag{
+  font-size:10px;
+  font-weight:800;
+  margin-left:4px;
+  padding:1px 4px;
+  border-radius:4px;
+  display:inline-block;
+  line-height:1.15;
+}
+
+.moves{
+  max-height:190px;
+  overflow:auto;
+  display:grid;
+  grid-template-columns:34px 1fr 1fr;
+  gap:4px;
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+}
+.moves span{
+  padding:4px 6px;
+  border-radius:6px;
+  cursor:pointer;
+  transition:background .12s;
+}
+.moves span:hover:not(.num){background:rgba(255,255,255,0.09)}
+.moves .num{color:var(--muted);cursor:default}
+.moves .current{background:linear-gradient(90deg,#0284c7,#6366f1);color:#fff;font-weight:600}
+
+.modal-backdrop{
+  position:fixed;
+  inset:0;
+  background:rgba(2,6,23,0.8);
+  backdrop-filter:blur(6px);
+  display:none;
+  align-items:center;
+  justify-content:center;
+  padding:16px;
+  z-index:60;
+}
+.modal-backdrop.open{display:flex}
+
+.toast{
+  position:fixed;
+  bottom:22px;
+  left:50%;
+  transform:translateX(-50%) translateY(24px);
+  background:rgba(10,16,32,0.95);
+  color:#f8fafc;
+  border:1px solid var(--accent);
+  padding:10px 18px;
+  border-radius:12px;
+  font-size:13px;
+  font-weight:700;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .25s ease, transform .25s ease;
+  z-index:90;
+  max-width:92vw;
+  text-align:center;
+  box-shadow:0 12px 30px rgba(0,0,0,0.6), 0 0 18px rgba(34,211,238,0.22);
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+button,select,input{font:inherit;border-radius:10px}
+button{cursor:pointer}
+button:disabled{opacity:.42;cursor:not-allowed}
+</style>
+</head>
+<body>
+<canvas id="starfield"></canvas>
+
+<div class="app-shell space-y-4">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="brand-title text-2xl sm:text-4xl font-extrabold flex items-center gap-2.5">
+        <span class="text-cyan-300">♞</span> KNIGHTFALL
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-300/80 mt-0.5">
+        Deep-Space Chess &amp; Analysis Studio · Ultra-Easy to Expert Bots · Fast Elo Grind
+      </p>
+    </div>
+    <div id="turn" class="px-3.5 py-1.5 rounded-full glass-panel text-xs sm:text-sm font-bold text-cyan-300">
+      White to move
+    </div>
+  </header>
+
+  <!-- Main Grid -->
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(300px,600px)_1fr] gap-5 items-start">
+    <!-- Board Column -->
+    <section class="space-y-2.5 w-full max-w-[600px] mx-auto lg:mx-0">
+      <!-- Top Player Bar -->
+      <div class="player-bar" id="top-player">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="badge badge-bot" id="top-badge">BOT</span>
+          <span class="font-bold text-sm truncate" id="top-name">Engine Bot</span>
+          <span class="text-xs text-slate-400 tabular-nums" id="top-elo">(Very Easy)</span>
+        </div>
+        <span class="text-xs font-semibold text-slate-400" id="top-clock">Waiting</span>
+      </div>
+
+      <!-- Chessboard Container -->
+      <div class="boardwrap">
+        <div id="board" role="grid" aria-label="Knightfall Chessboard"></div>
+        <svg id="arrows" viewBox="0 0 800 800" preserveAspectRatio="none"></svg>
+      </div>
+
+      <!-- Bottom Player Bar -->
+      <div class="player-bar" id="bottom-player">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="badge badge-player" id="bottom-badge">PLAYER</span>
+          <span class="font-bold text-sm truncate" id="bottom-name">You</span>
+          <span class="text-xs text-slate-400 tabular-nums" id="bottom-elo">(500 Elo)</span>
+        </div>
+        <span class="text-xs font-semibold text-cyan-300" id="bottom-clock">Turn</span>
+      </div>
+
+      <!-- Game Over Instant Rematch Banner -->
+      <div id="rematch-banner" class="hidden glass-panel p-3 flex flex-wrap items-center justify-between gap-2 border-cyan-400/50">
+        <div id="rematch-text" class="text-sm font-bold text-white">Game Over!</div>
+        <button id="instant-rematch" type="button" class="px-4 py-2 bg-gradient-to-r from-cyan-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white text-xs sm:text-sm font-extrabold shadow-lg transition">
+          ⚡ Instant Rematch / Next Grind
+        </button>
+      </div>
+
+      <!-- Board Actions -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+        <button id="back" type="button" class="px-2 py-2.5 glass-panel hover:bg-slate-700/70 text-xs sm:text-sm font-semibold text-slate-100 transition">← Back</button>
+        <button id="forward" type="button" class="px-2 py-2.5 glass-panel hover:bg-slate-700/70 text-xs sm:text-sm font-semibold text-slate-100 transition">Forward →</button>
+        <button id="reset" type="button" class="px-2 py-2.5 bg-gradient-to-r from-emerald-500 to-cyan-600 hover:from-emerald-400 hover:to-cyan-500 text-xs sm:text-sm font-bold text-white shadow-lg transition">⚡ Next Grind</button>
+        <button id="flip" type="button" class="px-2 py-2.5 glass-panel hover:bg-slate-700/70 text-xs sm:text-sm font-semibold text-slate-100 transition">Flip Board</button>
+      </div>
+    </section>
+
+    <!-- Side Panel -->
+    <aside class="space-y-3">
+      <!-- Status & Controls -->
+      <div class="glass-panel p-4 space-y-3">
+        <div>
+          <div id="status" class="text-base font-bold text-white">Ready to play</div>
+          <div id="detail" class="text-xs text-slate-300 mt-1 leading-relaxed">Select a piece, then select a highlighted square.</div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="analyse" type="button" class="py-2 px-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs sm:text-sm transition">Analyse Position</button>
+          <button id="hint" type="button" class="py-2 px-3 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-slate-100 font-semibold text-xs sm:text-sm transition">Best Move Arrow</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <div>
+            <label for="gamemode" class="block text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1">Game Mode</label>
+            <select id="gamemode" class="w-full bg-slate-900/90 border border-slate-600/60 text-slate-100 text-xs sm:text-sm px-2.5 py-2">
+              <option value="bot-white" selected>White vs Bot</option>
+              <option value="bot-black">Black vs Bot</option>
+              <option value="free">Free Play / Analysis</option>
+            </select>
+          </div>
+          <div>
+            <label for="strength" class="block text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1">Bot / Engine Strength</label>
+            <select id="strength" class="w-full bg-slate-900/90 border border-slate-600/60 text-slate-100 text-xs sm:text-sm px-2.5 py-2">
+              <option value="-2">Ultra Easy · Pure Random</option>
+              <option value="-1" selected>Very Easy · Heavy Blunders</option>
+              <option value="0">Easy · Forgiving</option>
+              <option value="1">Beginner · Depth 1</option>
+              <option value="2">Club · Depth 2</option>
+              <option value="3">Advanced · Depth 3</option>
+              <option value="4">Expert · Depth 4</option>
+            </select>
+          </div>
+          <div>
+            <label for="boardtheme" class="block text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1">Board Theme (8)</label>
+            <select id="boardtheme" class="w-full bg-slate-900/90 border border-slate-600/60 text-slate-100 text-xs sm:text-sm px-2.5 py-2">
+              <option value="blue" selected>Classic Blue &amp; Cream</option>
+              <option value="green">Green &amp; Cream</option>
+              <option value="wood">Warm Wood</option>
+              <option value="slate">Slate &amp; Ice</option>
+              <option value="purple">Midnight Purple</option>
+              <option value="contrast">High Contrast</option>
+              <option value="nebula">Deep Nebula</option>
+              <option value="mars">Mars Crimson</option>
+            </select>
+          </div>
+          <div>
+            <label for="piecestyle" class="block text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1">Piece Format (5)</label>
+            <select id="piecestyle" class="w-full bg-slate-900/90 border border-slate-600/60 text-slate-100 text-xs sm:text-sm px-2.5 py-2">
+              <option value="svg" selected>Vector SVG Classic</option>
+              <option value="glyph">Serif Unicode</option>
+              <option value="neon">Neon Cosmic</option>
+              <option value="token">Minimalist Badge</option>
+              <option value="gold">Gold &amp; Obsidian</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Career Elo & Visual Title Ladder -->
+      <div class="glass-panel p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Elo &amp; Title Ladder</span>
+          <span id="career-badge" class="badge badge-player">PLAYER</span>
+        </div>
+
+        <div class="flex items-baseline justify-between">
+          <span id="career-elo" class="text-3xl font-extrabold text-white tabular-nums">500</span>
+          <span id="career-streak" class="text-xs font-semibold text-cyan-300">Streak: 0 (Best: 0)</span>
+        </div>
+
+        <div id="career-record" class="text-[11px] text-slate-400">Wins: 0 · Losses: 0 · Draws: 0 · Last Δ: +0</div>
+
+        <div class="space-y-2 pt-1" id="ladder-list"></div>
+
+        <button id="reset-career" type="button" class="w-full mt-1 py-1.5 px-3 bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 transition">Reset Career Stats (500 Elo)</button>
+      </div>
+
+      <!-- Evaluation & 6-Box Move Quality Summary -->
+      <div class="glass-panel p-4 space-y-2.5">
+        <div class="flex items-baseline justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Evaluation</span>
+          <span id="evaluation" class="text-xl font-extrabold text-white tabular-nums">+0.0</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-700/60">
+          <div id="meter" class="h-full bg-gradient-to-r from-cyan-300 to-white transition-all duration-300" style="width:50%"></div>
+        </div>
+        <div id="evaltext" class="text-xs text-slate-400">Material balance</div>
+
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 pt-1">
+          <div class="bg-slate-950/70 border border-teal-500/40 rounded-lg p-1.5 text-center">
+            <div id="q-brill" class="text-sm font-extrabold text-teal-400">0</div>
+            <div class="text-[9px] font-bold text-slate-400">!! Brill</div>
+          </div>
+          <div class="bg-slate-950/70 border border-green-500/40 rounded-lg p-1.5 text-center">
+            <div id="q-best" class="text-sm font-extrabold text-green-400">0</div>
+            <div class="text-[9px] font-bold text-slate-400">★ Best</div>
+          </div>
+          <div class="bg-slate-950/70 border border-emerald-500/40 rounded-lg p-1.5 text-center">
+            <div id="q-excl" class="text-sm font-extrabold text-emerald-300">0</div>
+            <div class="text-[9px] font-bold text-slate-400">👍 Excl</div>
+          </div>
+          <div class="bg-slate-950/70 border border-orange-500/40 rounded-lg p-1.5 text-center">
+            <div id="q-miss" class="text-sm font-extrabold text-orange-400">0</div>
+            <div class="text-[9px] font-bold text-slate-400">✕ Miss</div>
+          </div>
+          <div class="bg-slate-950/70 border border-amber-500/40 rounded-lg p-1.5 text-center">
+            <div id="q-bad" class="text-sm font-extrabold text-amber-400">0</div>
+            <div class="text-[9px] font-bold text-slate-400">? Bad</div>
+          </div>
+          <div class="bg-slate-950/70 border border-red-500/40 rounded-lg p-1.5 text-center">
+            <div id="q-blund" class="text-sm font-extrabold text-red-400">0</div>
+            <div class="text-[9px] font-bold text-slate-400">?? Blund</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Move List -->
+      <div class="glass-panel p-4">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Move List</div>
+        <div id="moves" class="moves"></div>
+      </div>
+
+      <!-- Position FEN -->
+      <div class="glass-panel p-4 space-y-2">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Position FEN</div>
+        <input id="fen" spellcheck="false" class="w-full bg-slate-950/80 border border-slate-700 text-slate-200 text-xs px-2.5 py-2 font-mono">
+        <div class="grid grid-cols-2 gap-2">
+          <button id="loadfen" type="button" class="py-1.5 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-100 text-xs font-semibold transition">Load FEN</button>
+          <button id="copyfen" type="button" class="py-1.5 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-100 text-xs font-semibold transition">Copy FEN</button>
+        </div>
+        <div id="fenmsg" class="text-[11px] text-slate-400">Paste a FEN to inspect any position.</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- Pawn Promotion Modal -->
+<div id="promo-modal" class="modal-backdrop" aria-hidden="true">
+  <div class="w-full max-w-sm glass-panel p-5">
+    <h2 class="text-lg font-bold text-white">Promote Pawn</h2>
+    <p class="text-xs text-slate-400 mt-1">Choose which piece to promote to:</p>
+    <div id="promo-choices" class="grid grid-cols-4 gap-2 mt-4"></div>
+  </div>
+</div>
+
+<!-- Toast Notification -->
+<div id="toast" class="toast"></div>
+
+<script>
+// ============================================================================
+// 0. DEEP-SPACE TWINKLING STARFIELD
+// ============================================================================
+function initStarfield(){
+  const canvas = document.getElementById("starfield");
+  if(!canvas) return;
+  const ctx = canvas.getContext("2d");
+  let w = 0, h = 0, stars = [];
+
+  function resize(){
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+    const count = Math.min(200, Math.floor((w * h) / 6500));
+    stars = Array.from({ length: count }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      r: Math.random() * 1.6 + 0.35,
+      a: Math.random(),
+      da: (Math.random() * 0.014 + 0.004) * (Math.random() < 0.5 ? 1 : -1),
+      tint: Math.random() < 0.2 ? "#67e8f9" : (Math.random() < 0.15 ? "#d8b4fe" : "#f8fafc")
+    }));
+  }
+
+  function frame(){
+    ctx.clearRect(0, 0, w, h);
+    for(const s of stars){
+      s.a += s.da;
+      if(s.a > 1 || s.a < 0.12) s.da = -s.da;
+      ctx.globalAlpha = s.a;
+      ctx.fillStyle = s.tint;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener("resize", resize);
+  resize();
+  frame();
+}
+
+// ============================================================================
+// 1. CONSTANTS, 8 BOARD THEMES & 5 PIECE FORMATS
+// ============================================================================
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const GLYPH = {K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"};
+const DIRS = {n:[-33,-31,-18,-14,14,18,31,33],b:[-17,-15,15,17],r:[-16,-1,1,16],k:[-17,-16,-15,-1,1,15,16,17]};
+const PIECE_VAL = {p:100,n:320,b:335,r:500,q:900,k:20000};
+
+const BOARD_THEMES = {
+  blue:     { light:"#ebecd0", dark:"#5d84b1", border:"transparent" },
+  green:    { light:"#eeeed2", dark:"#769656", border:"transparent" },
+  wood:     { light:"#f0d9b5", dark:"#b58863", border:"transparent" },
+  slate:    { light:"#dee3e6", dark:"#8ca2ad", border:"transparent" },
+  purple:   { light:"#e0d4f5", dark:"#5c3d7a", border:"transparent" },
+  contrast: { light:"#ffffff", dark:"#222222", border:"transparent" },
+  nebula:   { light:"#2b2f55", dark:"#14172d", border:"rgba(103,232,249,0.16)" },
+  mars:     { light:"#f2d6d0", dark:"#8c3b3b", border:"transparent" }
+};
+
+function applyBoardTheme(key){
+  const t = BOARD_THEMES[key] || BOARD_THEMES.blue;
+  document.documentElement.style.setProperty("--light", t.light);
+  document.documentElement.style.setProperty("--dark", t.dark);
+  document.documentElement.style.setProperty("--sq-border", t.border);
+}
+
+function svgPiece(p, mode){
+  const isW = p === p.toUpperCase();
+  const k = p.toLowerCase();
+  let fill, stroke, accent;
+
+  if(mode === "neon"){
+    fill = isW ? "rgba(8,47,73,0.75)" : "rgba(59,7,100,0.75)";
+    stroke = isW ? "#22d3ee" : "#e879f9";
+    accent = stroke;
+  } else if(mode === "gold"){
+    fill = isW ? "#f5c451" : "#171717";
+    stroke = isW ? "#78350f" : "#eab308";
+    accent = isW ? "#451a03" : "#fde047";
+  } else {
+    fill = isW ? "#ffffff" : "#182028";
+    stroke = isW ? "#111827" : "#f8fafc";
+    accent = isW ? "#111827" : "#f8fafc";
+  }
+
+  const shapes = {
+    p:`<circle cx="22.5" cy="14.5" r="5.5"/><path d="M15 35c1.5-5.5 4.5-8.5 7.5-9.5 3 1 6 4 7.5 9.5H15z"/><rect x="11" y="35" width="23" height="4" rx="2"/>`,
+    n:`<path d="M13 35c1-8 3-14 7-18l-2-4 5-2 3 3c5 1 9 5 9 11 0 4-2 7-4 10H13z"/><circle cx="19" cy="17" r="1.4" fill="${accent}" stroke="none"/><rect x="10" y="35" width="25" height="4" rx="2"/>`,
+    b:`<path d="M22.5 8l3.5 4.5c3 4 4 8 2 13l-3 4h-5l-3-4c-2-5-1-9 2-13L22.5 8z"/><path d="M22.5 16v7M19 19.5h7" stroke="${accent}" stroke-width="2"/><rect x="10" y="35" width="25" height="4" rx="2"/>`,
+    r:`<path d="M13 12h4v4h3v-4h5v4h3v-4h4v7l-3 3v13H16V22l-3-3v-7z"/><rect x="10" y="35" width="25" height="4" rx="2"/>`,
+    q:`<path d="M10 15l6 11 6.5-14L29 26l6-11-3 20H13L10 15z"/><circle cx="10" cy="13" r="2.2"/><circle cx="22.5" cy="10" r="2.2"/><circle cx="35" cy="13" r="2.2"/><rect x="11" y="35" width="23" height="4" rx="2"/>`,
+    k:`<path d="M22.5 7v8M18.5 11h8"/><path d="M14 35c-2-6-2-12 2-16 2-2 4-2 6.5-2s4.5 0 6.5 2c4 4 4 10 2 16H14z"/><rect x="10" y="35" width="25" height="4" rx="2"/>`
+  };
+  return `<svg viewBox="0 0 45 45" aria-hidden="true"><g fill="${fill}" stroke="${stroke}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">${shapes[k]||""}</g></svg>`;
+}
+
+// ============================================================================
+// 2. CLASSIC 0x88 CHESS ENGINE
+// ============================================================================
+const onBoard = i => (i & 0x88) === 0;
+const sideOf = p => (!p || p === ".") ? 0 : (p === p.toUpperCase() ? 1 : -1);
+const sqName = i => "abcdefgh"[i & 7] + (8 - (i >> 4));
+function sqIndex(s){
+  if(!s || s.length !== 2) return -1;
+  const f = "abcdefgh".indexOf(s[0]), r = Number(s[1]);
+  if(f < 0 || r < 1 || r > 8) return -1;
+  return (8 - r) * 16 + f;
+}
+
+function parseFen(fen){
+  const parts = String(fen || "").trim().split(/\s+/);
+  if(parts.length < 2) throw new Error("FEN must include piece placement and side to move.");
+  const rows = parts[0].split("/");
+  if(rows.length !== 8) throw new Error("FEN must contain 8 ranks.");
+  const b = Array(128).fill(".");
+  for(let r = 0; r < 8; r++){
+    let c = 0;
+    for(const ch of rows[r]){
+      if(/[1-8]/.test(ch)) c += Number(ch);
+      else if(/[prnbqkPRNBQK]/.test(ch) && c < 8){ b[r * 16 + c] = ch; c++; }
+      else throw new Error("Invalid FEN piece placement.");
+    }
+    if(c !== 8) throw new Error("Invalid FEN rank width.");
+  }
+  if(b.filter(x => x === "K").length !== 1 || b.filter(x => x === "k").length !== 1){
+    throw new Error("FEN requires exactly one king per side.");
+  }
+  const turnStr = parts[1];
+  if(turnStr !== "w" && turnStr !== "b") throw new Error("Invalid side to move.");
+  const castling = (parts[2] && parts[2] !== "-") ? parts[2].replace(/[^KQkq]/g,"") : "";
+  const ep = (parts[3] && parts[3] !== "-") ? sqIndex(parts[3]) : -1;
+  const half = Math.max(0, Number(parts[4] || 0) || 0);
+  const full = Math.max(1, Number(parts[5] || 1) || 1);
+  return { b, t: turnStr === "w" ? 1 : -1, c: castling, ep, half, full };
+}
+
+function toFen(s){
+  const rows = [];
+  for(let r = 0; r < 8; r++){
+    let row = "", empty = 0;
+    for(let c = 0; c < 8; c++){
+      const p = s.b[r * 16 + c];
+      if(p === ".") empty++;
+      else { if(empty){ row += empty; empty = 0; } row += p; }
+    }
+    if(empty) row += empty;
+    rows.push(row);
+  }
+  return `${rows.join("/")} ${s.t===1?"w":"b"} ${s.c||"-"} ${s.ep<0?"-":sqName(s.ep)} ${s.half} ${s.full}`;
+}
+
+function isAttacked(s, target, bySide){
+  for(let f = 0; f < 128; f++){
+    if(!onBoard(f) || sideOf(s.b[f]) !== bySide) continue;
+    const p = s.b[f].toLowerCase();
+    if(p === "p"){
+      const rankStep = -16 * bySide;
+      if(target === f + rankStep - 1 || target === f + rankStep + 1) return true;
+      continue;
+    }
+    const list = DIRS[p] || DIRS.k;
+    for(const d of list){
+      for(let t = f + d; onBoard(t); t += d){
+        if(t === target) return true;
+        if(s.b[t] !== "." || p === "n" || p === "k") break;
+      }
+    }
+  }
+  return false;
+}
+
+function inCheck(s, color = s.t){
+  const king = s.b.indexOf(color === 1 ? "K" : "k");
+  return king >= 0 && isAttacked(s, king, -color);
+}
+
+function applyMove(s, m){
+  const [f, t, promo, flag] = m;
+  const b = s.b.slice();
+  const piece = b[f];
+  const capt = b[t];
+  let c = s.c.split("");
+  b[f] = ".";
+  b[t] = promo ? (s.t === 1 ? promo.toUpperCase() : promo.toLowerCase()) : piece;
+  if(flag === "ep"){
+    const capSq = t + 16 * s.t;
+    if(onBoard(capSq)) b[capSq] = ".";
+  }
+  if(flag === "castle"){
+    const rf = t > f ? f + 3 : f - 4;
+    const rt = t > f ? f + 1 : f - 1;
+    b[rt] = b[rf];
+    b[rf] = ".";
+  }
+  if(piece === "K") c = c.filter(x => x !== "K" && x !== "Q");
+  if(piece === "k") c = c.filter(x => x !== "k" && x !== "q");
+  const dropRook = sq => {
+    if(sq === 119) c = c.filter(x => x !== "K");
+    if(sq === 112) c = c.filter(x => x !== "Q");
+    if(sq === 7) c = c.filter(x => x !== "k");
+    if(sq === 0) c = c.filter(x => x !== "q");
+  };
+  if(piece && piece.toLowerCase() === "r") dropRook(f);
+  if(capt && capt.toLowerCase() === "r") dropRook(t);
+  const ep = (piece && piece.toLowerCase() === "p" && Math.abs(t - f) === 32) ? ((t + f) >> 1) : -1;
+  const isPawnOrCap = (piece && piece.toLowerCase() === "p") || capt !== "." || flag === "ep";
+  return { b, t: -s.t, c: c.join(""), ep, half: isPawnOrCap ? 0 : s.half + 1, full: s.full + (s.t === -1 ? 1 : 0) };
+}
+
+function pseudoMoves(s){
+  const out = [];
+  for(let f = 0; f < 128; f++){
+    if(!onBoard(f) || sideOf(s.b[f]) !== s.t) continue;
+    const p = s.b[f].toLowerCase();
+    const push = (t, flag = "") => {
+      if(!onBoard(t) || s.b[t].toLowerCase() === "k") return;
+      if(p === "p" && ((t >> 4) === 0 || (t >> 4) === 7)){
+        for(const q of ["q","r","b","n"]) out.push([f, t, q, flag]);
+      } else {
+        out.push([f, t, "", flag]);
+      }
+    };
+    if(p === "p"){
+      const step = -16 * s.t;
+      const t1 = f + step;
+      if(onBoard(t1) && s.b[t1] === "."){
+        push(t1);
+        const startRank = s.t === 1 ? 6 : 1;
+        const t2 = t1 + step;
+        if((f >> 4) === startRank && onBoard(t2) && s.b[t2] === ".") push(t2);
+      }
+      for(const df of [-1, 1]){
+        const cap = t1 + df;
+        if(!onBoard(cap)) continue;
+        if(sideOf(s.b[cap]) === -s.t) push(cap);
+        else if(cap === s.ep && s.b[cap] === ".") push(cap, "ep");
+      }
+    } else {
+      const list = DIRS[p] || DIRS.k;
+      for(const d of list){
+        for(let t = f + d; onBoard(t); t += d){
+          if(sideOf(s.b[t]) === s.t) break;
+          push(t);
+          if(s.b[t] !== "." || p === "n" || p === "k") break;
+        }
+      }
+      const home = s.t === 1 ? 116 : 4;
+      const rook = s.t === 1 ? "R" : "r";
+      const [ks, qs] = s.t === 1 ? ["K","Q"] : ["k","q"];
+      if(p === "k" && f === home && !inCheck(s)){
+        if(s.c.includes(ks) && s.b[f+3]===rook && s.b[f+1]==="." && s.b[f+2]==="." && !isAttacked(s,f+1,-s.t) && !isAttacked(s,f+2,-s.t)){
+          push(f+2, "castle");
+        }
+        if(s.c.includes(qs) && s.b[f-4]===rook && s.b[f-1]==="." && s.b[f-2]==="." && s.b[f-3]==="." && !isAttacked(s,f-1,-s.t) && !isAttacked(s,f-2,-s.t)){
+          push(f-2, "castle");
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function legalMoves(s){
+  return pseudoMoves(s).filter(m => !inCheck(applyMove(s, m), s.t));
+}
+
+function toSan(s, m){
+  const [f, t, promo, flag] = m;
+  if(flag === "castle") return (t > f) ? "O-O" : "O-O-O";
+  const piece = s.b[f];
+  const isPawn = piece.toLowerCase() === "p";
+  const isCap = s.b[t] !== "." || flag === "ep";
+  const legals = legalMoves(s);
+  let disamb = "";
+  if(!isPawn){
+    const same = legals.filter(o => o[1] === t && s.b[o[0]] === piece && o[0] !== f);
+    if(same.length){
+      const sameFile = same.some(o => (o[0]&7) === (f&7));
+      const sameRank = same.some(o => (o[0]>>4) === (f>>4));
+      if(!sameFile) disamb = sqName(f)[0];
+      else if(!sameRank) disamb = sqName(f)[1];
+      else disamb = sqName(f);
+    }
+  }
+  let out = isPawn ? (isCap ? sqName(f)[0] : "") : piece.toUpperCase() + disamb;
+  if(isCap) out += "x";
+  out += sqName(t);
+  if(promo) out += "=" + promo.toUpperCase();
+  const next = applyMove(s, m);
+  if(inCheck(next)) out += legalMoves(next).length === 0 ? "#" : "+";
+  return out;
+}
+
+function evaluateWhite(s){
+  let score = 0;
+  for(let i = 0; i < 128; i++){
+    if(!onBoard(i) || s.b[i] === ".") continue;
+    const p = s.b[i];
+    const side = sideOf(p);
+    const k = p.toLowerCase();
+    const x = i & 7, y = i >> 4;
+    const center = 3.5 - (Math.abs(3.5 - x) + Math.abs(3.5 - y)) / 2;
+    let bonus = 0;
+    if(k === "p") bonus = (side === 1 ? (6 - y) : (y - 1)) * 6;
+    else if(k === "n" || k === "b") bonus = center * 9;
+    score += side * (PIECE_VAL[k] + bonus);
+  }
+  return score;
+}
+
+function minimax(s, depth, alpha, beta, token){
+  if(token && token.cancelled) return 0;
+  const moves = legalMoves(s);
+  if(!moves.length){
+    if(inCheck(s)) return s.t === 1 ? -30000 - depth : 30000 + depth;
+    return 0;
+  }
+  if(depth === 0) return evaluateWhite(s);
+  moves.sort((a,b) => (s.b[b[1]] !== "." ? 1 : 0) - (s.b[a[1]] !== "." ? 1 : 0));
+  if(s.t === 1){
+    let best = -Infinity;
+    for(const m of moves){
+      const v = minimax(applyMove(s, m), depth - 1, alpha, beta, token);
+      if(v > best) best = v;
+      if(v > alpha) alpha = v;
+      if(beta <= alpha) break;
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for(const m of moves){
+      const v = minimax(applyMove(s, m), depth - 1, alpha, beta, token);
+      if(v < best) best = v;
+      if(v < beta) beta = v;
+      if(beta <= alpha) break;
+    }
+    return best;
+  }
+}
+
+function findBestMove(s, depth, token){
+  const moves = legalMoves(s);
+  if(!moves.length) return { move: null, score: evaluateWhite(s) };
+  let bestMove = moves[0];
+  let bestScore = s.t === 1 ? -Infinity : Infinity;
+  const d = Math.max(1, depth);
+  for(const m of moves){
+    if(token && token.cancelled) break;
+    const sc = minimax(applyMove(s, m), d - 1, -Infinity, Infinity, token);
+    if((s.t === 1 && sc > bestScore) || (s.t === -1 && sc < bestScore)){
+      bestScore = sc;
+      bestMove = m;
+    }
+  }
+  return { move: bestMove, score: bestScore };
+}
+
+function gameOutcome(s){
+  const legals = legalMoves(s);
+  if(!legals.length){
+    if(inCheck(s)) return { over:true, winner: s.t === 1 ? -1 : 1, reason:"checkmate", text:`Checkmate — ${s.t===1?"Black":"White"} wins.` };
+    return { over:true, winner:0, reason:"stalemate", text:"Draw — stalemate." };
+  }
+  if(s.half >= 100) return { over:true, winner:0, reason:"50-move", text:"Draw — 50-move rule." };
+  return { over:false, winner:null, reason:null, text:`${s.t===1?"White":"Black"} to move${inCheck(s)?" · Check":""}` };
+}
+
+// ============================================================================
+// 3. EXPECTED POINTS MOVE CLASSIFICATION ENGINE
+// ============================================================================
+function epFromCp(cp){
+  if(cp >= 25000) return 1.0;
+  if(cp <= -25000) return 0.0;
+  return 1 / (1 + Math.pow(10, -cp / 400));
+}
+
+function isSacrificeMove(prevState, move, nextState){
+  const mover = prevState.t;
+  const opp = -mover;
+  const movedPiece = prevState.b[move[0]];
+  const movedVal = PIECE_VAL[movedPiece.toLowerCase()] || 0;
+  const capturedPiece = prevState.b[move[1]];
+  const capturedVal = capturedPiece !== "." ? (PIECE_VAL[capturedPiece.toLowerCase()] || 0) : 0;
+
+  if(movedVal >= 320 && isAttacked(nextState, move[1], opp)){
+    const oppMoves = legalMoves(nextState);
+    for(const om of oppMoves){
+      if(om[1] === move[1]){
+        const attVal = PIECE_VAL[nextState.b[om[0]].toLowerCase()] || 0;
+        if(attVal < movedVal || !isAttacked(nextState, move[1], mover) || capturedVal < movedVal - 50){
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function classifyMoveWithEngine(prevState, move, nextState, prevMoveQuality){
+  const mover = prevState.t;
+  const depth = Math.min(2, Math.max(1, Number(document.querySelector("#strength").value) || 1));
+  const bestInfo = findBestMove(prevState, depth, null);
+  const bestEP = epFromCp(bestInfo.score * mover);
+
+  const playedCpMover = minimax(nextState, Math.max(0, depth - 1), -Infinity, Infinity, null) * mover;
+  const playedEP = epFromCp(playedCpMover);
+  const epLost = Math.max(0, bestEP - playedEP);
+
+  const forcesMate = playedCpMover >= 25000;
+  const sacrifice = isSacrificeMove(prevState, move, nextState);
+  const sameMove = bestInfo.move && bestInfo.move[0] === move[0] && bestInfo.move[1] === move[1] && (bestInfo.move[2]||"") === (move[2]||"");
+
+  if(sacrifice && (epLost <= 0.04 || forcesMate || playedEP >= 0.55) && (bestEP < 0.92 || forcesMate)){
+    return { code:"brill", tag:"!!", cls:"c-brill", label:"Brilliant", detail:"Brilliant!! Sound sacrifice with real purpose.", epLost };
+  }
+  if(sameMove || epLost <= 0.005){
+    return { code:"best", tag:"★", cls:"c-best", label:"Best", detail:`Best move (${epLost.toFixed(2)} EP lost).`, epLost };
+  }
+  if(epLost <= 0.025){
+    return { code:"excl", tag:"👍", cls:"c-excl", label:"Excellent", detail:`Excellent move (-${epLost.toFixed(2)} EP).`, epLost };
+  }
+  const oppBlundered = prevMoveQuality && (prevMoveQuality.code === "blund" || prevMoveQuality.code === "bad");
+  if((bestEP >= 0.70 || oppBlundered) && epLost >= 0.12 && playedEP < 0.65){
+    return { code:"miss", tag:"✕", cls:"c-miss", label:"Miss", detail:`Miss! Missed a concrete winning shot (-${epLost.toFixed(2)} EP).`, epLost };
+  }
+  if(epLost >= 0.20){
+    return { code:"blund", tag:"??", cls:"c-blund", label:"Blunder", detail:`Blunder?? Hangs material or throws advantage (-${epLost.toFixed(2)} EP).`, epLost };
+  }
+  if(epLost >= 0.10){
+    return { code:"bad", tag:"?", cls:"c-mistake", label:"Mistake", detail:`Bad / Mistake? Real slip giving counterplay (-${epLost.toFixed(2)} EP).`, epLost };
+  }
+  if(epLost >= 0.05){
+    return { code:"bad", tag:"?!", cls:"c-inacc", label:"Inaccuracy", detail:`Bad / Inaccuracy?! Slight drop (-${epLost.toFixed(2)} EP).`, epLost };
+  }
+  return { code:"excl", tag:"👍", cls:"c-excl", label:"Excellent", detail:`Solid move (-${epLost.toFixed(2)} EP).`, epLost };
+}
+
+// ============================================================================
+// 4. CAREER & TITLE LADDER (knightfall_career_v1)
+// ============================================================================
+const CAREER_KEY = "knightfall_career_v1";
+
+function defaultCareer(){
+  return {
+    elo: 500,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    streak: 0,
+    bestStreak: 0,
+    lastDelta: 0,
+    unlocked: { grinch:false, mm:false, master:false, gm:false }
+  };
+}
+
+function loadCareer(){
+  try{
+    const raw = JSON.parse(localStorage.getItem(CAREER_KEY) || "null");
+    if(!raw) return defaultCareer();
+    const u = raw.unlocked || {};
+    return {
+      elo: Number.isFinite(Number(raw.elo)) ? Math.max(0, Number(raw.elo)) : 500,
+      wins: Number(raw.wins) || 0,
+      losses: Number(raw.losses) || 0,
+      draws: Number(raw.draws) || 0,
+      streak: Number(raw.streak) || 0,
+      bestStreak: Number(raw.bestStreak) || 0,
+      lastDelta: Number(raw.lastDelta) || 0,
+      unlocked: { grinch:!!u.grinch, mm:!!u.mm, master:!!u.master, gm:!!u.gm }
+    };
+  } catch(_){
+    return defaultCareer();
+  }
+}
+
+function saveCareer(c){
+  try{ localStorage.setItem(CAREER_KEY, JSON.stringify(c)); } catch(_){}
+}
+
+let career = loadCareer();
+
+function checkBadgeUnlocks(){
+  const newly = [];
+  if(!career.unlocked.grinch && career.elo >= 1000){
+    career.unlocked.grinch = true;
+    newly.push("Grinch Master");
+  }
+  if(!career.unlocked.mm && career.elo >= 2000 && career.bestStreak >= 20){
+    career.unlocked.mm = true;
+    newly.push("MM (Maybe Master)");
+  }
+  if(!career.unlocked.master && career.elo >= 3000 && (career.wins >= 30 || career.bestStreak >= 30)){
+    career.unlocked.master = true;
+    newly.push("Master");
+  }
+  if(!career.unlocked.gm && career.elo >= 4000){
+    career.unlocked.gm = true;
+    newly.push("GM (Grandmaster)");
+  }
+  return newly;
+}
+
+function getHighestBadge(){
+  if(career.unlocked.gm) return { label:"GM", cls:"badge-gm" };
+  if(career.unlocked.master) return { label:"MASTER", cls:"badge-master" };
+  if(career.unlocked.mm) return { label:"MM", cls:"badge-mm" };
+  if(career.unlocked.grinch) return { label:"GRINCH MASTER", cls:"badge-grinch" };
+  return { label:"PLAYER", cls:"badge-player" };
+}
+
+function applyGameElo(outcome, playerSide, fullMovesPlayed){
+  let delta = 0, reason = "";
+  if(outcome.winner === playerSide){
+    career.wins += 1;
+    career.streak += 1;
+    if(career.streak > career.bestStreak) career.bestStreak = career.streak;
+    if(fullMovesPlayed < 5){ delta = 200; reason = "Quick Win (<5 moves)!"; }
+    else { delta = 100; reason = "Victory!"; }
+  } else if(outcome.winner === 0){
+    career.draws += 1;
+    career.streak = 0;
+    delta = 0;
+    reason = "Draw.";
+  } else {
+    career.losses += 1;
+    career.streak = 0;
+    if(fullMovesPlayed < 10){ delta = -100; reason = "Early Loss (<10 moves)"; }
+    else { delta = -50; reason = "Loss"; }
+  }
+
+  career.elo = Math.max(0, career.elo + delta);
+  career.lastDelta = delta;
+  const newly = checkBadgeUnlocks();
+  saveCareer(career);
+
+  const badgeNote = newly.length ? ` · Unlocked: ${newly.join(", ")}!` : "";
+  showToast(`${delta >= 0 ? "+" : ""}${delta} Elo · ${reason}${badgeNote}`);
+  renderCareer();
+}
+
+function renderCareer(){
+  const badge = getHighestBadge();
+  document.querySelector("#career-elo").textContent = String(career.elo);
+  const bEl = document.querySelector("#career-badge");
+  bEl.className = "badge " + badge.cls;
+  bEl.textContent = badge.label;
+  document.querySelector("#career-streak").textContent = `Streak: ${career.streak} (Best: ${career.bestStreak})`;
+  document.querySelector("#career-record").textContent = `Wins: ${career.wins} · Losses: ${career.losses} · Draws: ${career.draws} · Last Δ: ${career.lastDelta>=0?"+":""}${career.lastDelta}`;
+
+  const tiers = [
+    {
+      name: "Grinch Master", badgeCls: "badge-grinch", barCls: "bg-green-500",
+      unlocked: career.unlocked.grinch, req: "1000+ Elo",
+      pct: Math.min(100, (career.elo / 1000) * 100),
+      detail: `${Math.min(career.elo, 1000)} / 1000 Elo`
+    },
+    {
+      name: "MM · Maybe Master", badgeCls: "badge-mm", barCls: "bg-amber-500",
+      unlocked: career.unlocked.mm, req: "2000+ Elo & 20-win streak",
+      pct: Math.min(100, ((Math.min(career.elo, 2000) / 2000) * 50) + ((Math.min(career.bestStreak, 20) / 20) * 50)),
+      detail: `${Math.min(career.elo, 2000)}/2000 · ${Math.min(career.bestStreak, 20)}/20 streak`
+    },
+    {
+      name: "Master", badgeCls: "badge-master", barCls: "bg-blue-500",
+      unlocked: career.unlocked.master, req: "3000+ Elo & 30 wins (or streak)",
+      pct: Math.min(100, ((Math.min(career.elo, 3000) / 3000) * 50) + ((Math.min(Math.max(career.wins, career.bestStreak), 30) / 30) * 50)),
+      detail: `${Math.min(career.elo, 3000)}/3000 · ${Math.min(Math.max(career.wins, career.bestStreak), 30)}/30 wins`
+    },
+    {
+      name: "GM · Grandmaster", badgeCls: "badge-gm", barCls: "bg-red-500",
+      unlocked: career.unlocked.gm, req: "4000+ Elo",
+      pct: Math.min(100, (career.elo / 4000) * 100),
+      detail: `${Math.min(career.elo, 4000)} / 4000 Elo`
+    }
+  ];
+
+  document.querySelector("#ladder-list").innerHTML = tiers.map(t => `
+    <div class="bg-slate-950/60 border ${t.unlocked ? "border-cyan-400/50" : "border-slate-700/70"} rounded-lg p-2">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span class="badge ${t.badgeCls}">${t.name}</span>
+        <span class="text-[10px] font-bold ${t.unlocked ? "text-cyan-300" : "text-slate-400"}">${t.unlocked ? "UNLOCKED" : t.detail}</span>
+      </div>
+      <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+        <div class="h-full ${t.barCls} transition-all duration-300" style="width:${t.unlocked ? 100 : t.pct}%"></div>
+      </div>
+      ${t.unlocked ? "" : `<div class="text-[10px] text-slate-500 mt-0.5">${t.req}</div>`}
+    </div>
+  `).join("");
+}
+
+// ============================================================================
+// 5. APP STATE, RENDERING & INTERACTIONS
+// ============================================================================
+let history = [{ state: parseFen(START_FEN), lastMove: null, san: null, quality: null }];
+let cursor = 0;
+let selected = -1;
+let flipped = false;
+let analysis = null;
+let analyseToken = null;
+let gameMode = "bot-white";
+let pieceStyle = "svg";
+let pendingPromo = null;
+let settledForGame = false;
+let botTimer = null;
+
+const boardEl = document.querySelector("#board");
+const arrowEl = document.querySelector("#arrows");
+
+function current(){ return history[cursor] ? history[cursor].state : null; }
+function currentEntry(){ return history[cursor] || null; }
+
+function showToast(msg){
+  const el = document.querySelector("#toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove("show"), 3600);
+}
+
+function updateQualityCounts(){
+  const counts = { brill:0, best:0, excl:0, miss:0, bad:0, blund:0 };
+  for(let i = 1; i < history.length; i++){
+    const code = history[i].quality && history[i].quality.code;
+    if(code && code in counts) counts[code]++;
+  }
+  document.querySelector("#q-brill").textContent = counts.brill;
+  document.querySelector("#q-best").textContent = counts.best;
+  document.querySelector("#q-excl").textContent = counts.excl;
+  document.querySelector("#q-miss").textContent = counts.miss;
+  document.querySelector("#q-bad").textContent = counts.bad;
+  document.querySelector("#q-blund").textContent = counts.blund;
+}
+
+function updatePlayerBars(s){
+  const topIsWhite = flipped;
+  const badgeInfo = getHighestBadge();
+  const depthLabels = {
+    "-2":"Ultra Easy", "-1":"Very Easy", "0":"Easy",
+    "1":"Beginner", "2":"Club", "3":"Advanced", "4":"Expert"
+  };
+  const dLabel = depthLabels[document.querySelector("#strength").value] || "Very Easy";
+
+  const setBar = (prefix, isWhite) => {
+    const bar = document.querySelector(`#${prefix}-player`);
+    const badge = document.querySelector(`#${prefix}-badge`);
+    const name = document.querySelector(`#${prefix}-name`);
+    const elo = document.querySelector(`#${prefix}-elo`);
+    const clock = document.querySelector(`#${prefix}-clock`);
+    const seat = isWhite ? 1 : -1;
+
+    if(gameMode === "free"){
+      badge.className = "badge " + badgeInfo.cls;
+      badge.textContent = isWhite ? "WHITE" : "BLACK";
+      name.textContent = isWhite ? "White Side" : "Black Side";
+      elo.textContent = "(Free Play)";
+    } else {
+      const playerIsWhite = gameMode === "bot-white";
+      if(isWhite === playerIsWhite){
+        badge.className = "badge " + badgeInfo.cls;
+        badge.textContent = badgeInfo.label;
+        name.textContent = "You";
+        elo.textContent = `(${career.elo} Elo)`;
+      } else {
+        badge.className = "badge badge-bot";
+        badge.textContent = "BOT";
+        name.textContent = "Engine Bot";
+        elo.textContent = `(${dLabel})`;
+      }
+    }
+    const active = s && s.t === seat;
+    bar.classList.toggle("active-turn", !!active);
+    clock.textContent = active ? "Turn" : "Waiting";
+    clock.className = active ? "text-xs font-bold text-cyan-300" : "text-xs font-semibold text-slate-400";
+  };
+
+  setBar("top", topIsWhite);
+  setBar("bottom", !topIsWhite);
+}
+
+function renderBoard(s){
+  const entry = currentEntry();
+  const lastM = entry && entry.lastMove ? entry.lastMove : null;
+  const legals = legalMoves(s);
+  const targets = legals.filter(m => m[0] === selected).map(m => m[1]);
+  const checkKing = inCheck(s) ? s.b.indexOf(s.t === 1 ? "K" : "k") : -1;
+
+  boardEl.innerHTML = "";
+  for(let j = 0; j < 64; j++){
+    const r = flipped ? 7 - (j >> 3) : (j >> 3);
+    const c = flipped ? 7 - (j & 7) : (j & 7);
+    const idx = r * 16 + c;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "square " + (((r + c) % 2) ? "dark" : "light");
+    if(lastM && (idx === lastM[0] || idx === lastM[1])) btn.classList.add("last-move");
+    if(idx === checkKing) btn.classList.add("in-check");
+    if(idx === selected) btn.classList.add("selected");
+    if(targets.includes(idx)) btn.classList.add(s.b[idx] === "." ? "target" : "capture");
+
+    if((j >> 3) === 7){
+      const fc = document.createElement("span");
+      fc.className = "coord file";
+      fc.textContent = "abcdefgh"[c];
+      btn.appendChild(fc);
+    }
+    if((j & 7) === 0){
+      const rc = document.createElement("span");
+      rc.className = "coord rank";
+      rc.textContent = String(8 - r);
+      btn.appendChild(rc);
+    }
+
+    const p = s.b[idx];
+    if(p !== "."){
+      const wrap = document.createElement("span");
+      const colorCls = sideOf(p) === 1 ? "white" : "black";
+      if(pieceStyle === "glyph"){
+        wrap.className = `piece glyph ${colorCls}`;
+        wrap.textContent = GLYPH[p] || p;
+      } else if(pieceStyle === "token"){
+        wrap.className = `piece token ${colorCls}`;
+        wrap.textContent = p.toUpperCase();
+      } else if(pieceStyle === "neon"){
+        wrap.className = `piece svg-neon ${colorCls}`;
+        wrap.innerHTML = svgPiece(p, "neon");
+      } else if(pieceStyle === "gold"){
+        wrap.className = `piece svg-gold ${colorCls}`;
+        wrap.innerHTML = svgPiece(p, "gold");
+      } else {
+        wrap.className = `piece svg-classic ${colorCls}`;
+        wrap.innerHTML = svgPiece(p, "classic");
+      }
+      btn.appendChild(wrap);
+    }
+    btn.addEventListener("click", () => onSquareClick(idx));
+    boardEl.appendChild(btn);
+  }
+}
+
+function renderMoves(){
+  const out = document.querySelector("#moves");
+  out.innerHTML = "";
+  for(let i = 1; i < history.length; i++){
+    if(i % 2 === 1){
+      const num = document.createElement("span");
+      num.className = "num";
+      num.textContent = Math.ceil(i / 2) + ".";
+      out.appendChild(num);
+    }
+    const item = history[i];
+    const el = document.createElement("span");
+    el.textContent = item.san || "…";
+    if(item.quality && item.quality.tag){
+      const qt = document.createElement("span");
+      qt.className = "qtag " + (item.quality.cls || "");
+      qt.textContent = item.quality.tag;
+      qt.title = item.quality.detail || item.quality.label;
+      el.appendChild(qt);
+    }
+    if(i === cursor) el.classList.add("current");
+    el.addEventListener("click", () => {
+      cursor = i;
+      selected = -1;
+      analysis = null;
+      render();
+    });
+    out.appendChild(el);
+  }
+  out.scrollTop = out.scrollHeight;
+}
+
+function drawArrow(){
+  arrowEl.innerHTML = "";
+  if(!analysis || !analysis.move) return;
+  const [from, to] = analysis.move;
+  if(!onBoard(from) || !onBoard(to)) return;
+  const coord = i => {
+    let x = i & 7, y = i >> 4;
+    if(flipped){ x = 7 - x; y = 7 - y; }
+    return { x: (x + 0.5) * 100, y: (y + 0.5) * 100 };
+  };
+  const a = coord(from), b = coord(to);
+  const ns = "http://www.w3.org/2000/svg";
+  const defs = document.createElementNS(ns, "defs");
+  const marker = document.createElementNS(ns, "marker");
+  marker.setAttribute("id", "arrow-head");
+  marker.setAttribute("markerWidth", "6");
+  marker.setAttribute("markerHeight", "6");
+  marker.setAttribute("refX", "4.5");
+  marker.setAttribute("refY", "3");
+  marker.setAttribute("orient", "auto");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "M0,0 L6,3 L0,6 Z");
+  path.setAttribute("fill", "#22c55e");
+  marker.appendChild(path);
+  defs.appendChild(marker);
+  arrowEl.appendChild(defs);
+
+  const line = document.createElementNS(ns, "line");
+  line.setAttribute("x1", a.x); line.setAttribute("y1", a.y);
+  line.setAttribute("x2", b.x); line.setAttribute("y2", b.y);
+  line.setAttribute("stroke", "#22c55e");
+  line.setAttribute("stroke-width", "12");
+  line.setAttribute("stroke-linecap", "round");
+  line.setAttribute("opacity", "0.9");
+  line.setAttribute("marker-end", "url(#arrow-head)");
+  arrowEl.appendChild(line);
+}
+
+function render(){
+  const s = current();
+  if(!s) return;
+  renderBoard(s);
+  updatePlayerBars(s);
+  renderMoves();
+  drawArrow();
+  updateQualityCounts();
+
+  const out = gameOutcome(s);
+  document.querySelector("#turn").textContent = s.t === 1 ? "White to move" : "Black to move";
+  document.querySelector("#status").textContent = out.text;
+
+  const entry = currentEntry();
+  if(analysis && analysis.move){
+    const mvStr = sqName(analysis.move[0]) + sqName(analysis.move[1]) + (analysis.move[2] || "");
+    document.querySelector("#detail").textContent = `Engine recommends: ${mvStr} · eval ${(analysis.score/100).toFixed(2)}`;
+  } else if(entry && entry.quality){
+    document.querySelector("#detail").textContent = `${entry.san}: ${entry.quality.detail}`;
+  } else {
+    document.querySelector("#detail").textContent = "Select a piece, then select a highlighted square.";
+  }
+
+  document.querySelector("#fen").value = toFen(s);
+  const ev = evaluateWhite(s);
+  document.querySelector("#evaluation").textContent = (ev >= 0 ? "+" : "") + (ev / 100).toFixed(1);
+  document.querySelector("#meter").style.width = `${Math.max(3, Math.min(97, 50 + ev / 45))}%`;
+  document.querySelector("#evaltext").textContent = ev > 90 ? "White has the advantage" : ev < -90 ? "Black has the advantage" : "Material balance";
+
+  document.querySelector("#back").disabled = cursor === 0;
+  document.querySelector("#forward").disabled = cursor >= history.length - 1;
+
+  const banner = document.querySelector("#rematch-banner");
+  if(out.over){
+    banner.classList.remove("hidden");
+    document.querySelector("#rematch-text").textContent = out.text;
+  } else {
+    banner.classList.add("hidden");
+  }
+
+  if(!settledForGame && out.over && history.length > 1 && gameMode !== "free"){
+    settledForGame = true;
+    const playerSide = gameMode === "bot-white" ? 1 : -1;
+    const fullMovesPlayed = Math.ceil((history.length - 1) / 2);
+    applyGameElo(out, playerSide, fullMovesPlayed);
+  }
+}
+
+function openPromotionModal(onPick){
+  pendingPromo = onPick;
+  const backdrop = document.querySelector("#promo-modal");
+  const container = document.querySelector("#promo-choices");
+  container.innerHTML = "";
+  const items = [
+    { k:"q", label:"♕", name:"Queen" },
+    { k:"r", label:"♖", name:"Rook" },
+    { k:"b", label:"♗", name:"Bishop" },
+    { k:"n", label:"♘", name:"Knight" }
+  ];
+  for(const item of items){
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "py-3 bg-slate-800 hover:bg-cyan-600 border border-slate-600/60 rounded-xl flex flex-col items-center justify-center transition";
+    btn.innerHTML = `<span class="text-2xl leading-none">${item.label}</span><span class="text-[10px] mt-1 font-semibold">${item.name}</span>`;
+    btn.onclick = () => {
+      backdrop.classList.remove("open");
+      const cb = pendingPromo;
+      pendingPromo = null;
+      if(cb) cb(item.k);
+    };
+    container.appendChild(btn);
+  }
+  backdrop.classList.add("open");
+}
+
+function onSquareClick(idx){
+  if(pendingPromo) return;
+  const s = current();
+  if(!s) return;
+  if(gameMode === "bot-white" && s.t !== 1) return;
+  if(gameMode === "bot-black" && s.t !== -1) return;
+
+  const legals = legalMoves(s);
+  if(selected >= 0){
+    const matches = legals.filter(m => m[0] === selected && m[1] === idx);
+    if(matches.length){
+      const chosen = matches[0];
+      if(chosen[2]){
+        openPromotionModal(promo => commitMove([chosen[0], chosen[1], promo, chosen[3]]));
+        return;
+      }
+      commitMove(chosen);
+      return;
+    }
+  }
+  if(sideOf(s.b[idx]) === s.t){ selected = idx; analysis = null; }
+  else selected = -1;
+  render();
+}
+
+function commitMove(move){
+  const prev = current();
+  if(!prev) return;
+  const prevEntry = currentEntry();
+  const san = toSan(prev, move);
+  const next = applyMove(prev, move);
+  const quality = classifyMoveWithEngine(prev, move, next, prevEntry ? prevEntry.quality : null);
+
+  history = history.slice(0, cursor + 1);
+  history.push({ state: next, lastMove: move, san, quality });
+  cursor++;
+  selected = -1;
+  analysis = null;
+  render();
+  scheduleBotIfNeeded();
+}
+
+function scheduleBotIfNeeded(){
+  clearTimeout(botTimer);
+  if(gameMode === "free") return;
+  const s = current();
+  if(!s || gameOutcome(s).over) return;
+  const botSide = gameMode === "bot-white" ? -1 : 1;
+  if(s.t !== botSide) return;
+
+  const strengthVal = Number(document.querySelector("#strength").value);
+  const token = { cancelled: false };
+  analyseToken = token;
+  document.querySelector("#status").textContent = "Bot is thinking…";
+  botTimer = setTimeout(() => {
+    if(token.cancelled) return;
+    const st = current();
+    const legals = legalMoves(st);
+    if(!legals.length) return;
+
+    let chosenMove = null;
+    if(strengthVal <= -2){
+      chosenMove = legals[Math.floor(Math.random() * legals.length)];
+    } else if(strengthVal === -1){
+      chosenMove = Math.random() < 0.80
+        ? legals[Math.floor(Math.random() * legals.length)]
+        : findBestMove(st, 1, token).move;
+    } else if(strengthVal === 0){
+      chosenMove = Math.random() < 0.45
+        ? legals[Math.floor(Math.random() * legals.length)]
+        : findBestMove(st, 1, token).move;
+    } else {
+      chosenMove = findBestMove(st, strengthVal, token).move;
+    }
+
+    if(token.cancelled || !chosenMove) return;
+    commitMove(chosenMove);
+  }, 140);
+}
+
+function resetGame(fenStr = START_FEN){
+  if(analyseToken) analyseToken.cancelled = true;
+  clearTimeout(botTimer);
+  const s = parseFen(fenStr);
+  history = [{ state: s, lastMove: null, san: null, quality: null }];
+  cursor = 0;
+  selected = -1;
+  analysis = null;
+  settledForGame = false;
+  render();
+  scheduleBotIfNeeded();
+}
+
+// ============================================================================
+// 6. EVENT LISTENERS & INIT
+// ============================================================================
+document.querySelector("#back").onclick = () => { if(cursor > 0){ cursor--; selected = -1; analysis = null; render(); } };
+document.querySelector("#forward").onclick = () => { if(cursor < history.length - 1){ cursor++; selected = -1; analysis = null; render(); } };
+document.querySelector("#reset").onclick = () => resetGame(START_FEN);
+document.querySelector("#instant-rematch").onclick = () => resetGame(START_FEN);
+document.querySelector("#flip").onclick = () => { flipped = !flipped; render(); };
+document.querySelector("#boardtheme").onchange = e => applyBoardTheme(e.target.value);
+document.querySelector("#piecestyle").onchange = e => { pieceStyle = e.target.value; render(); };
+document.querySelector("#strength").onchange = () => render();
+document.querySelector("#gamemode").onchange = e => {
+  gameMode = e.target.value;
+  flipped = gameMode === "bot-black";
+  resetGame(START_FEN);
+};
+
+document.querySelector("#analyse").onclick = () => {
+  if(analyseToken) analyseToken.cancelled = true;
+  const token = { cancelled: false };
+  analyseToken = token;
+  const depth = Math.max(1, Number(document.querySelector("#strength").value) || 2);
+  document.querySelector("#status").textContent = "Analysing…";
+  setTimeout(() => {
+    if(token.cancelled) return;
+    analysis = findBestMove(current(), depth, token);
+    render();
+  }, 30);
+};
+
+document.querySelector("#hint").onclick = () => {
+  if(analyseToken) analyseToken.cancelled = true;
+  const token = { cancelled: false };
+  analyseToken = token;
+  const depth = Math.min(3, Math.max(1, Number(document.querySelector("#strength").value) || 2));
+  analysis = findBestMove(current(), depth, token);
+  render();
+};
+
+document.querySelector("#loadfen").onclick = () => {
+  try{
+    resetGame(document.querySelector("#fen").value);
+    document.querySelector("#fenmsg").textContent = "Position loaded.";
+  } catch(err){
+    document.querySelector("#fenmsg").textContent = err.message || "Invalid FEN.";
+  }
+};
+
+document.querySelector("#copyfen").onclick = () => {
+  const val = toFen(current());
+  const ta = document.createElement("textarea");
+  ta.value = val;
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try{ ok = document.execCommand("copy"); } catch(_){}
+  document.body.removeChild(ta);
+  document.querySelector("#fenmsg").textContent = ok ? "FEN copied to clipboard." : "Select the FEN input to copy.";
+};
+
+document.querySelector("#reset-career").onclick = () => {
+  career = defaultCareer();
+  saveCareer(career);
+  renderCareer();
+  render();
+  showToast("Career reset to 500 Elo.");
+};
+
+window.onload = function(){
+  initStarfield();
+  applyBoardTheme("blue");
+  renderCareer();
+  render();
+  scheduleBotIfNeeded();
+};
+</script>
+</body>
+</html>
